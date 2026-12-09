@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JARVIS</title>
+<style>
+:root{--c:#3d6b8f}
+body[data-s=listening]{--c:#00e5ff}
+body[data-s=thinking]{--c:#ffb300}
+body[data-s=speaking]{--c:#4dffb8}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+ background:radial-gradient(circle at 50% 35%,#10243a,#060b13 70%);color:#d8f6ff;font-family:"Segoe UI",system-ui,sans-serif;padding:16px}
+#start{position:fixed;inset:0;z-index:9;background:#060b13;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:20px}
+#boot{background:none;border:2px solid #00e5ff;color:#00e5ff;font-size:18px;letter-spacing:3px;padding:16px 28px;border-radius:40px;cursor:pointer;box-shadow:0 0 22px #00e5ff55}
+#start p{max-width:340px;font-size:13px;opacity:.7;margin:0}
+#bot{width:min(280px,70vw);cursor:pointer;animation:float 4s ease-in-out infinite}
+@keyframes float{50%{transform:translateY(-8px)}}
+svg .st{stroke:var(--c);stroke-width:2.5;transition:stroke .3s}
+.eye,.bar,.glow{fill:var(--c);transition:fill .3s;filter:drop-shadow(0 0 7px var(--c))}
+.eye,.bar{transform-box:fill-box;transform-origin:center}
+.eye{animation:blink 5s infinite}
+@keyframes blink{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
+body[data-s=sleeping] .eye{animation:none;transform:scaleY(.1)}
+body[data-s=thinking] .eye{animation:look 1.2s infinite ease-in-out}
+@keyframes look{50%{transform:translateX(8px)}}
+.bar{transform:scaleY(.25)}
+body[data-s=listening] .bar{transform:scaleY(.5)}
+body[data-s=speaking] .bar{animation:talk .35s infinite ease-in-out alternate}
+.bar:nth-child(2n){animation-delay:.09s}.bar:nth-child(3n){animation-delay:.17s}
+@keyframes talk{from{transform:scaleY(.2)}to{transform:scaleY(1)}}
+body[data-s=sleeping] .glow{opacity:.35}
+#st{font-size:12px;font-weight:700;letter-spacing:4px;color:var(--c)}
+#cap{min-height:58px;max-width:420px;width:100%;text-align:center;padding:10px 14px;border:1px solid var(--c);border-radius:14px;background:#060c15cc;font-size:15px}
+#link a{color:#00e5ff}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;width:100%;max-width:420px}
+input,select{background:#0a1522;color:#d8f6ff;border:1px solid #27425f;border-radius:8px;padding:9px;font-size:14px}
+#txt{flex:1;min-width:180px}
+</style>
+</head>
+<body data-s="sleeping">
+<div id="start">
+  <button id="boot">⏻ POWER ON JARVIS</button>
+  <p>Browsers block sound until you click, so tap once to start. Voice commands need Chrome or Edge and microphone permission.</p>
+</div>
+
+<svg id="bot" viewBox="0 0 300 330" aria-label="JARVIS robot">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#32465f"/><stop offset="1" stop-color="#121c2b"/></linearGradient></defs>
+  <line class="st" x1="150" y1="30" x2="150" y2="58" stroke-linecap="round"/>
+  <circle class="glow" cx="150" cy="24" r="7"/>
+  <rect x="128" y="194" width="44" height="24" rx="6" fill="#1b2a3d"/>
+  <rect class="st" x="78" y="216" width="144" height="74" rx="26" fill="url(#g)"/>
+  <circle class="glow" cx="150" cy="253" r="10"/>
+  <rect class="st" x="46" y="100" width="14" height="46" rx="6" fill="#1b2a3d"/>
+  <rect class="st" x="240" y="100" width="14" height="46" rx="6" fill="#1b2a3d"/>
+  <rect class="st" x="65" y="56" width="170" height="142" rx="38" fill="url(#g)"/>
+  <rect x="82" y="86" width="136" height="64" rx="24" fill="#060c15" stroke="#27425f"/>
+  <ellipse class="eye" cx="120" cy="117" rx="13" ry="13"/>
+  <ellipse class="eye" cx="180" cy="117" rx="13" ry="13"/>
+  <g>
+    <rect class="bar" x="117" y="166" width="6" height="20" rx="3"/><rect class="bar" x="127" y="166" width="6" height="20" rx="3"/>
+    <rect class="bar" x="137" y="166" width="6" height="20" rx="3"/><rect class="bar" x="147" y="166" width="6" height="20" rx="3"/>
+    <rect class="bar" x="157" y="166" width="6" height="20" rx="3"/><rect class="bar" x="167" y="166" width="6" height="20" rx="3"/>
+    <rect class="bar" x="177" y="166" width="6" height="20" rx="3"/>
+  </g>
+</svg>
+
+<div id="st">● SLEEPING</div>
+<div id="cap">Tap POWER ON to start.</div>
+<div id="link"></div>
+
+<div class="row">
+  <input id="txt" placeholder="Or type a command and press Enter…">
+  <select id="lang"><option value="en-US">English</option><option value="en-IN">English (India)</option><option value="hi-IN">हिन्दी</option><option value="te-IN">తెలుగు</option></select>
+</div>
+<div class="row"><input id="key" type="password" placeholder="Gemini API key (from aistudio.google.com/apikey)" style="flex:1"></div>
+
+<script>
+const MODEL = "gemini-2.5-flash";   // change if AI Studio lists a newer Flash model
+const TITLE = "sir";
+const SYS = `You are JARVIS, a calm, witty personal AI assistant. Address the user as '${TITLE}'. Replies are spoken aloud: at most two short sentences, plain text, no markdown. Reply in the language the user used.`;
+
+const $ = id => document.getElementById(id);
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec, running = false, speaking = false, booted = false, awake = false, timer, hist = [];
+
+const setState = s => { document.body.dataset.s = s; $("st").textContent = "● " + s.toUpperCase(); };
+const caption = t => { $("cap").textContent = t; };
+const go = url => { const w = window.open(url, "_blank"); if (!w) $("link").innerHTML = `<a href="${url}" target="_blank">Tap to open</a>`; };
+
+/* ---------- voice out ---------- */
+function say(text) {
+  return new Promise(done => {
+    speaking = true;
+    try { rec && rec.abort(); } catch (e) {}
+    setState("speaking"); caption(text);
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = $("lang").value;
+    const vs = speechSynthesis.getVoices().filter(v => v.lang.startsWith(u.lang.slice(0, 2)));
+    u.voice = vs.find(v => /male|david|daniel|george|mark/i.test(v.name)) || vs[0] || null;
+    u.rate = 1.02;
+    u.onend = u.onerror = () => { speaking = false; done(); listen(); };
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  });
+}
+
+/* ---------- voice in (always listening for "Jarvis") ---------- */
+function listen() {
+  if (!SR || !booted || running || speaking) return;
+  if (!rec) {
+    rec = new SR(); rec.continuous = true; rec.interimResults = false;
+    rec.onstart = () => running = true;
+    rec.onend = () => { running = false; setTimeout(listen, 300); };
+    rec.onerror = e => { if (e.error === "not-allowed") { booted = false; caption("Microphone blocked. Allow it, or open this page in its own tab."); } };
+    rec.onresult = e => hear(e.results[e.results.length - 1][0].transcript.trim());
+  }
+  rec.lang = $("lang").value;
+  try { rec.start(); } catch (e) {}
+}
+
+function hear(raw) {
+  const t = raw.toLowerCase();
+  if (!awake) {
+    if (!/jarvis/.test(t)) return;
+    const rest = t.replace(/.*jarvis[,.!?]?\s*/, "").trim();
+    wake();
+    return rest ? command(rest) : say(`Yes, ${TITLE}?`).then(afterReply);
+  }
+  command(t);
+}
+
+/* ---------- wake / sleep ---------- */
+function wake() { awake = true; clearTimeout(timer); setState("listening"); caption("Listening…"); }
+function sleep() { awake = false; clearTimeout(timer); setState("sleeping"); caption("Say “Hey Jarvis” or tap the robot."); }
+function afterReply() { if (!awake) return; setState("listening"); caption("Listening…"); clearTimeout(timer); timer = setTimeout(sleep, 12000); }
+
+/* ---------- skills ---------- */
+const SITES = { youtube: "https://www.youtube.com", google: "https://www.google.com", gmail: "https://mail.google.com", github: "https://github.com", whatsapp: "https://web.whatsapp.com", maps: "https://maps.google.com" };
+const SKILLS = [
+  [/go to sleep|goodbye|good night|that'?s all|stop listening/, () => ({ t: `Going to sleep, ${TITLE}.`, sleep: true })],
+  [/what.*time|time is it/, () => `It's ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}, ${TITLE}.`],
+  [/today'?s date|what.*date|what day/, () => new Date().toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" })],
+  [/(?:open|launch)\s+(.+)/, m => { const n = m[1].replace(/[^\w\s]/g, "").trim(); if (SITES[n]) { go(SITES[n]); return `Opening ${n}, ${TITLE}.`; } return `I can only open websites in the browser version, ${TITLE}.`; }],
+  [/(?:search|google|look up)(?: for)?\s+(.+)/, m => { go("https://www.google.com/search?q=" + encodeURIComponent(m[1])); return `Searching for ${m[1]}.`; }],
+  [/play\s+(.+)/, m => { go("https://www.youtube.com/results?search_query=" + encodeURIComponent(m[1])); return `Playing ${m[1]} on YouTube.`; }],
+];
+
+async function ask(q) {
+  const key = $("key").value.trim();
+  if (!key) return `Add your Gemini API key below to enable conversation, ${TITLE}.`;
+  hist.push({ role: "user", parts: [{ text: q }] });
+  try {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${key}`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: SYS }] }, contents: hist.slice(-12),
+        generationConfig: { maxOutputTokens: 400, temperature: 0.5, thinkingConfig: { thinkingBudget: 0 } } })
+    });
+    const j = await r.json();
+    const a = j.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+    if (!a) throw new Error(j.error?.message || "empty reply");
+    hist.push({ role: "model", parts: [{ text: a }] });
+    return a;
+  } catch (e) { hist.pop(); return `I couldn't reach Gemini, ${TITLE}. ${e.message}`; }
+}
+
+async function command(text) {
+  if (!awake) wake();
+  clearTimeout(timer); setState("thinking"); caption(`“${text}”`);
+  let out = null;
+  for (const [rx, fn] of SKILLS) { const m = text.toLowerCase().match(rx); if (m) { out = fn(m); if (out) break; } }
+  if (!out) out = await ask(text);
+  const reply = typeof out === "string" ? { t: out } : out;
+  await say(reply.t);
+  reply.sleep ? sleep() : afterReply();
+}
+
+/* ---------- start-up ---------- */
+$("boot").onclick = async () => {
+  $("start").style.display = "none";
+  booted = true;
+  const h = new Date().getHours();
+  const part = h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+  await say(`${part}, ${TITLE}. JARVIS is online and all systems are running. Say Hey Jarvis whenever you need me.`);
+  sleep();
+  if (!SR) caption("Voice input isn't supported in this browser. Type commands below, or use Chrome or Edge.");
+};
+$("bot").onclick = () => { if (booted && !awake) { wake(); say(`Yes, ${TITLE}?`).then(afterReply); } };
+$("txt").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.value.trim() && booted) { const v = e.target.value.trim(); e.target.value = ""; command(v); } });
+$("lang").onchange = () => { try { rec && rec.abort(); } catch (e) {} };
+speechSynthesis.onvoiceschanged = () => {};
+</script>
+</body>
+</html>
