@@ -77,6 +77,7 @@ export interface UseJarvisOptions {
     rawText: string,
     opts?: RunCommandOptions
   ) => Promise<CustomCommandInterceptorResult | null> | CustomCommandInterceptorResult | null;
+  onWakeStart?: (remainder: string) => void;
 }
 
 export function useJarvis(options?: UseJarvisOptions) {
@@ -107,10 +108,52 @@ export function useJarvis(options?: UseJarvisOptions) {
   const aiHistoryRef = useRef<AiHistoryTurn[]>([]);
   const mountedRef = useRef(true);
   const customInterceptorRef = useRef(options?.onCustomCommand);
+  const wakeStartRef = useRef(options?.onWakeStart);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioUrlRef = useRef<string | null>(null);
+  const ttsAbortRef = useRef<AbortController | null>(null);
+  const pulseIntervalRef = useRef<number | null>(null);
+
+  const stopAudioPlayback = useCallback(() => {
+    if (ttsAbortRef.current) {
+      ttsAbortRef.current.abort();
+      ttsAbortRef.current = null;
+    }
+    if (pulseIntervalRef.current !== null) {
+      window.clearInterval(pulseIntervalRef.current);
+      pulseIntervalRef.current = null;
+    }
+    if (audioRef.current) {
+      audioRef.current.onended = null;
+      audioRef.current.onerror = null;
+      try {
+        audioRef.current.pause();
+        audioRef.current.src = '';
+      } catch {
+        // ignore
+      }
+    }
+    if (audioUrlRef.current) {
+      URL.revokeObjectURL(audioUrlRef.current);
+      audioUrlRef.current = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // ignore
+      }
+    }
+    speakingRef.current = false;
+  }, []);
 
   useEffect(() => {
     customInterceptorRef.current = options?.onCustomCommand;
   }, [options?.onCustomCommand]);
+
+  useEffect(() => {
+    wakeStartRef.current = options?.onWakeStart;
+  }, [options?.onWakeStart]);
 
   useEffect(() => {
     languageRef.current = language;
@@ -118,10 +161,10 @@ export function useJarvis(options?: UseJarvisOptions) {
 
   useEffect(() => {
     voiceMutedRef.current = voiceMuted;
-    if (voiceMuted && typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
+    if (voiceMuted) {
+      stopAudioPlayback();
     }
-  }, [voiceMuted]);
+  }, [voiceMuted, stopAudioPlayback]);
 
   useEffect(() => {
     micEnabledRef.current = micEnabled;
@@ -179,7 +222,7 @@ export function useJarvis(options?: UseJarvisOptions) {
 
   const startListening = useCallback(() => {
     const Ctor = getSpeechRecognitionCtor();
-    if (!Ctor || !bootedRef.current || !micEnabledRef.current || runningRef.current || speakingRef.current) {
+    if (!Ctor || !micEnabledRef.current || runningRef.current || speakingRef.current) {
       return;
     }
 
@@ -194,7 +237,7 @@ export function useJarvis(options?: UseJarvisOptions) {
 
       rec.onend = () => {
         runningRef.current = false;
-        if (mountedRef.current && bootedRef.current && micEnabledRef.current && !speakingRef.current) {
+        if (mountedRef.current && micEnabledRef.current && !speakingRef.current) {
           if (restartTimerRef.current !== null) {
             window.clearTimeout(restartTimerRef.current);
           }
@@ -232,24 +275,13 @@ export function useJarvis(options?: UseJarvisOptions) {
     }
   }, []);
 
-  const say = useCallback(
+  const speakFallbackDeepMale = useCallback(
     (text: string): Promise<void> => {
       return new Promise((resolve) => {
-        setCaption(text);
-
-        if (voiceMutedRef.current || typeof window === 'undefined' || !('speechSynthesis' in window)) {
-          setState('speaking');
-          window.setTimeout(() => {
-            if (!mountedRef.current) return;
-            resolve();
-            startListening();
-          }, 380);
+        if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+          resolve();
           return;
         }
-
-        speakingRef.current = true;
-        stopListening();
-        setState('speaking');
 
         const utterance = new SpeechSynthesisUtterance(text);
         utterance.lang = languageRef.current;
@@ -258,11 +290,23 @@ export function useJarvis(options?: UseJarvisOptions) {
         const voices = window.speechSynthesis
           .getVoices()
           .filter((v) => v.lang.toLowerCase().startsWith(langPrefix));
-        utterance.voice =
-          voices.find((v) => /male|david|daniel|george|mark|arthur|rishi/i.test(v.name)) ||
+        const malePreferred =
+          voices.find((v) =>
+            /\b(male|david|daniel|george|mark|arthur|rishi|guy|matthew|brian|james|oliver|thomas|alex|fred|paul|en-gb-x-gbd|en-us-x-tpd|en-us-x-iom|en-us-x-iol)\b/i.test(
+              v.name
+            )
+          ) ||
+          voices.find(
+            (v) =>
+              !/\b(female|samantha|victoria|karen|moira|tessa|zira|hazel|heera|veena|susan|aria|jenny|ava|sfg|tpf)\b/i.test(
+                v.name
+              )
+          ) ||
           voices[0] ||
           null;
-        utterance.rate = 1.02;
+        utterance.voice = malePreferred;
+        utterance.pitch = 0.68;
+        utterance.rate = 0.94;
 
         utterance.onboundary = () => {
           if (mountedRef.current) {
@@ -275,14 +319,10 @@ export function useJarvis(options?: UseJarvisOptions) {
           if (settled) return;
           settled = true;
           window.clearTimeout(guardTimeout);
-          speakingRef.current = false;
           resolve();
-          if (mountedRef.current) {
-            startListening();
-          }
         };
 
-        const estimatedMs = Math.max(4000, Math.min(20000, text.length * 95 + 2500));
+        const estimatedMs = Math.max(3500, Math.min(18000, text.length * 90 + 2000));
         const guardTimeout = window.setTimeout(finish, estimatedMs);
 
         utterance.onend = finish;
@@ -296,17 +336,133 @@ export function useJarvis(options?: UseJarvisOptions) {
         }
       });
     },
-    [startListening, stopListening]
+    []
+  );
+
+  const say = useCallback(
+    async (text: string): Promise<void> => {
+      setCaption(text);
+
+      if (voiceMutedRef.current || typeof window === 'undefined') {
+        setState('speaking');
+        await new Promise<void>((resolve) => {
+          window.setTimeout(() => {
+            resolve();
+            if (mountedRef.current) startListening();
+          }, 320);
+        });
+        return;
+      }
+
+      stopAudioPlayback();
+      speakingRef.current = true;
+      stopListening();
+      setState('speaking');
+
+      const controller = new AbortController();
+      ttsAbortRef.current = controller;
+      const fetchTimer = window.setTimeout(() => controller.abort(), 11000);
+
+      let playedGeminiAudio = false;
+      try {
+        const res = await fetch('/api/jarvis/tts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            text,
+            language: languageRef.current,
+          }),
+        });
+
+        window.clearTimeout(fetchTimer);
+
+        if (res.ok && mountedRef.current && !voiceMutedRef.current) {
+          const blob = await res.blob();
+          if (blob.size > 44 && mountedRef.current && !voiceMutedRef.current) {
+            const url = URL.createObjectURL(blob);
+            audioUrlRef.current = url;
+
+            if (!audioRef.current) {
+              audioRef.current = new Audio();
+            }
+            const audio = audioRef.current;
+            audio.src = url;
+
+            await new Promise<void>((resolve) => {
+              let settled = false;
+              const done = () => {
+                if (settled) return;
+                settled = true;
+                if (pulseIntervalRef.current !== null) {
+                  window.clearInterval(pulseIntervalRef.current);
+                  pulseIntervalRef.current = null;
+                }
+                if (audioUrlRef.current === url) {
+                  URL.revokeObjectURL(url);
+                  audioUrlRef.current = null;
+                }
+                resolve();
+              };
+
+              audio.onended = () => {
+                playedGeminiAudio = true;
+                done();
+              };
+              audio.onerror = done;
+
+              pulseIntervalRef.current = window.setInterval(() => {
+                if (mountedRef.current) {
+                  setSpeechPulse((n) => n + 1);
+                }
+              }, 180);
+
+              const playPromise = audio.play();
+              if (playPromise && typeof playPromise.then === 'function') {
+                playPromise
+                  .then(() => {
+                    playedGeminiAudio = true;
+                  })
+                  .catch(() => {
+                    done();
+                  });
+              } else {
+                playedGeminiAudio = true;
+              }
+            });
+          }
+        }
+      } catch {
+        window.clearTimeout(fetchTimer);
+      }
+
+      if (ttsAbortRef.current === controller) {
+        ttsAbortRef.current = null;
+      }
+
+      if (!playedGeminiAudio && mountedRef.current && !voiceMutedRef.current && speakingRef.current) {
+        await speakFallbackDeepMale(text);
+      }
+
+      speakingRef.current = false;
+      if (mountedRef.current) {
+        startListening();
+      }
+    },
+    [speakFallbackDeepMale, startListening, stopAudioPlayback, stopListening]
   );
 
   const askGemini = useCallback(async (prompt: string): Promise<string> => {
     aiHistoryRef.current.push({ role: 'user', text: prompt });
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 16000);
     try {
       const response = await fetch('/api/jarvis/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
-          history: aiHistoryRef.current.slice(-12),
+          history: aiHistoryRef.current.slice(-10),
           title: DEFAULT_TITLE,
           language: languageRef.current,
         }),
@@ -323,14 +479,16 @@ export function useJarvis(options?: UseJarvisOptions) {
       }
 
       aiHistoryRef.current.push({ role: 'model', text: payload.reply });
-      if (aiHistoryRef.current.length > 24) {
-        aiHistoryRef.current = aiHistoryRef.current.slice(-12);
+      if (aiHistoryRef.current.length > 20) {
+        aiHistoryRef.current = aiHistoryRef.current.slice(-10);
       }
 
       return payload.reply;
     } catch {
       aiHistoryRef.current.pop();
-      return `Network connection failed while contacting the server, ${DEFAULT_TITLE}.`;
+      return `Connection timed out while contacting the server, ${DEFAULT_TITLE}.`;
+    } finally {
+      window.clearTimeout(timer);
     }
   }, []);
 
@@ -448,8 +606,20 @@ export function useJarvis(options?: UseJarvisOptions) {
       const lower = raw.toLowerCase();
       if (!awakeRef.current) {
         if (!/\bjarvis\b/i.test(lower)) return;
-        const remainder = lower.replace(/.*jarvis[,.!?]?\s*/i, '').trim();
-        wakeUp();
+        const remainder = raw.replace(/^.*?\bjarvis\b[,.!?]?\s*/i, '').trim();
+
+        if (!bootedRef.current) {
+          bootedRef.current = true;
+          setBooted(true);
+          wakeUp();
+          if (wakeStartRef.current) {
+            wakeStartRef.current(remainder);
+            return;
+          }
+        } else {
+          wakeUp();
+        }
+
         if (remainder) {
           void runCommand(remainder, { userInitiated: false });
         } else {
@@ -463,22 +633,33 @@ export function useJarvis(options?: UseJarvisOptions) {
     };
   }, [runCommand, say, scheduleAutoSleep, wakeUp]);
 
+  const finishWakeBoot = useCallback(
+    async (pendingRemainder?: string) => {
+      if (!bootedRef.current) {
+        bootedRef.current = true;
+        setBooted(true);
+      }
+      wakeUp();
+      startListening();
+
+      if (pendingRemainder && pendingRemainder.trim()) {
+        await runCommand(pendingRemainder.trim(), { userInitiated: false });
+        return;
+      }
+
+      const hour = new Date().getHours();
+      const greeting =
+        hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+      await say(`${greeting}, ${DEFAULT_TITLE}. JARVIS is online and ready.`);
+      if (!mountedRef.current) return;
+      scheduleAutoSleep();
+    },
+    [runCommand, say, scheduleAutoSleep, startListening, wakeUp]
+  );
+
   const powerOn = useCallback(async () => {
-    if (bootedRef.current) return;
-    bootedRef.current = true;
-    setBooted(true);
-    setMicNotice(null);
-
-    const hour = new Date().getHours();
-    const greeting =
-      hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-    const welcome = `${greeting}, ${DEFAULT_TITLE}. JARVIS is online and ready to manage your task flows. Say Hey Jarvis whenever you need me.`;
-
-    await say(welcome);
-    if (!mountedRef.current) return;
-
-    goToSleep();
-  }, [goToSleep, say]);
+    await finishWakeBoot();
+  }, [finishWakeBoot]);
 
   const handleBotInteract = useCallback(() => {
     if (!bootedRef.current) {
@@ -486,9 +667,8 @@ export function useJarvis(options?: UseJarvisOptions) {
       return;
     }
 
-    if (speakingRef.current && typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      speakingRef.current = false;
+    if (speakingRef.current) {
+      stopAudioPlayback();
       wakeUp();
       startListening();
       return;
@@ -502,7 +682,7 @@ export function useJarvis(options?: UseJarvisOptions) {
     } else {
       goToSleep();
     }
-  }, [goToSleep, powerOn, say, scheduleAutoSleep, startListening, wakeUp]);
+  }, [goToSleep, powerOn, say, scheduleAutoSleep, startListening, stopAudioPlayback, wakeUp]);
 
   const toggleAwake = useCallback(() => {
     if (!bootedRef.current) {
@@ -510,10 +690,7 @@ export function useJarvis(options?: UseJarvisOptions) {
       return;
     }
     if (awakeRef.current) {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
-      speakingRef.current = false;
+      stopAudioPlayback();
       goToSleep();
     } else {
       wakeUp();
@@ -521,13 +698,13 @@ export function useJarvis(options?: UseJarvisOptions) {
         if (mountedRef.current) scheduleAutoSleep();
       });
     }
-  }, [goToSleep, powerOn, say, scheduleAutoSleep, wakeUp]);
+  }, [goToSleep, powerOn, say, scheduleAutoSleep, stopAudioPlayback, wakeUp]);
 
   const changeLanguage = useCallback(
     (nextLang: string) => {
       setLanguage(nextLang);
       languageRef.current = nextLang;
-      if (bootedRef.current && micEnabledRef.current) {
+      if (micEnabledRef.current) {
         stopListening();
         window.setTimeout(() => {
           if (mountedRef.current) startListening();
@@ -543,7 +720,7 @@ export function useJarvis(options?: UseJarvisOptions) {
     setMicEnabled((prev) => {
       const next = !prev;
       micEnabledRef.current = next;
-      if (next && bootedRef.current) {
+      if (next) {
         startListening();
       } else {
         stopListening();
@@ -556,8 +733,19 @@ export function useJarvis(options?: UseJarvisOptions) {
     setVoiceMuted((prev) => !prev);
   }, []);
 
+  // Auto-start passive "Hey Jarvis" wake-word listener immediately on load (plus gesture retry)
   useEffect(() => {
     mountedRef.current = true;
+    startListening();
+
+    const unlockMic = () => {
+      if (mountedRef.current && micEnabledRef.current && !runningRef.current && !speakingRef.current) {
+        startListening();
+      }
+    };
+    window.addEventListener('pointerdown', unlockMic, { passive: true });
+    window.addEventListener('keydown', unlockMic, { passive: true });
+
     const synth = typeof window !== 'undefined' && 'speechSynthesis' in window ? window.speechSynthesis : null;
     if (synth) {
       synth.getVoices();
@@ -567,19 +755,24 @@ export function useJarvis(options?: UseJarvisOptions) {
       synth.addEventListener?.('voiceschanged', handleVoicesChanged);
       return () => {
         mountedRef.current = false;
+        window.removeEventListener('pointerdown', unlockMic);
+        window.removeEventListener('keydown', unlockMic);
         clearSleepTimer();
         stopListening();
-        synth.cancel();
+        stopAudioPlayback();
         synth.removeEventListener?.('voiceschanged', handleVoicesChanged);
       };
     }
 
     return () => {
       mountedRef.current = false;
+      window.removeEventListener('pointerdown', unlockMic);
+      window.removeEventListener('keydown', unlockMic);
       clearSleepTimer();
       stopListening();
+      stopAudioPlayback();
     };
-  }, [clearSleepTimer, stopListening]);
+  }, [clearSleepTimer, startListening, stopAudioPlayback, stopListening]);
 
   return {
     booted,
@@ -595,6 +788,7 @@ export function useJarvis(options?: UseJarvisOptions) {
     isProcessing,
     speechPulse,
     powerOn,
+    finishWakeBoot,
     handleBotInteract,
     toggleAwake,
     runCommand,

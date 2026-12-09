@@ -337,11 +337,36 @@ export const DEVICE_APP_CATALOG: AppTarget[] = [
   },
 ];
 
+export function sanitizeSafeUrl(raw: string | undefined, allowNative = true): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 1024) return null;
+
+  if (allowNative && /^(tel:|sms:|mailto:)/i.test(trimmed)) {
+    // Reject control characters or embedded scripts
+    if (/[\u0000-\u001f\u007f]/.test(trimmed)) return null;
+    return trimmed;
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export function triggerExternalUrl(url: string): void {
   if (typeof document === 'undefined') return;
+  const safeUrl = sanitizeSafeUrl(url, true);
+  if (!safeUrl) return;
+
   const link = document.createElement('a');
-  link.href = url;
-  const isNativeProtocol = /^(tel:|sms:|mailto:)/i.test(url);
+  link.href = safeUrl;
+  const isNativeProtocol = /^(tel:|sms:|mailto:)/i.test(safeUrl);
   if (!isNativeProtocol) {
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
@@ -489,8 +514,13 @@ export function matchBuiltInSkill(rawText: string, title = DEFAULT_TITLE): Skill
     };
   }
 
+  const hasSequenceConnector =
+    /(->|→|,|;|\bthen\b|\bafter that\b|\bnext\b|\band\s+(?:open|launch|go|comment|reply|search|play|draft|send|write|check|post|message|summarize|research)\b)/i.test(
+      lower
+    );
+
   const openMatch = lower.match(/^(?:open|launch|start)\s+(?:the\s+)?(.+)$/);
-  if (openMatch && !/\b(then|and then|->|→|,)\b/.test(lower)) {
+  if (openMatch && !hasSequenceConnector) {
     const matchedApp = findAppTarget(openMatch[1]);
     if (matchedApp) {
       return {
@@ -538,7 +568,7 @@ export function matchBuiltInSkill(rawText: string, title = DEFAULT_TITLE): Skill
   }
 
   const searchMatch = lower.match(/^(?:search|google|look up)(?: for)?\s+(.+)$/);
-  if (searchMatch && !/\b(then|and then|->|→)\b/.test(lower)) {
+  if (searchMatch && !hasSequenceConnector) {
     const query = searchMatch[1].trim();
     if (query) {
       return {
@@ -554,7 +584,7 @@ export function matchBuiltInSkill(rawText: string, title = DEFAULT_TITLE): Skill
   }
 
   const playMatch = lower.match(/^play\s+(.+)$/);
-  if (playMatch && !/\b(then|and then|->|→)\b/.test(lower)) {
+  if (playMatch && !hasSequenceConnector) {
     const query = playMatch[1].trim();
     if (query) {
       return {
@@ -574,10 +604,37 @@ export function matchBuiltInSkill(rawText: string, title = DEFAULT_TITLE): Skill
 
 export function isMultiStepFlowPrompt(rawText: string): boolean {
   const lower = rawText.toLowerCase().trim();
-  if (/^(plan|create|build|make|add|new)\s+(?:a\s+)?(?:flow|task|tasks|workflow|sequence)\b/.test(lower)) {
+  if (/^(plan|create|build|make|add|new|run)\s+(?:a\s+)?(?:flow|task|tasks|workflow|sequence)\b/.test(lower)) {
     return true;
   }
-  if (/(->|→|\bthen\b|\band then\b|\bafter that\b|\bstep\s*1\b|\bfirst\b.*\bthen\b)/.test(lower)) {
+  if (/(->|→|\bthen\b|\band then\b|\bafter that\b|\bstep\s*1\b|\bfirst\b.*\bthen\b)/i.test(lower)) {
+    return true;
+  }
+  // Matches "X open instagram, Y open reels, Z comment" or "1. ... 2. ..."
+  if (/\bx\b[\s:.-]+\w+.*\by\b[\s:.-]+\w+/i.test(lower) || /\b1[.)]\s+\w+.*\b2[.)]\s+\w+/.test(lower)) {
+    return true;
+  }
+  // Matches comma/semicolon-separated action chains like "open instagram, open reels, comment"
+  const parts = lower
+    .split(/[,;\n]+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (
+    parts.length >= 2 &&
+    parts.some((p) =>
+      /^(?:open|launch|go to|comment|reply|post|send|search|play|draft|write|summarize|research|check|create|message)\b/.test(
+        p
+      )
+    )
+  ) {
+    return true;
+  }
+  // Matches "open X and open Y" or "open X and comment on Y"
+  if (
+    /^(?:open|launch|search|play|research|draft|write|check)\b.+\band\s+(?:open|launch|go to|comment|reply|post|send|search|play|draft|write|summarize|check|message)\b/.test(
+      lower
+    )
+  ) {
     return true;
   }
   return false;

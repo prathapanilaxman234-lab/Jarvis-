@@ -5,7 +5,7 @@ import {
   TaskStepKind,
   TaskWorkflow,
 } from '../types/jarvis';
-import { inferTaskStep } from '../utils/skills';
+import { inferTaskStep, sanitizeSafeUrl } from '../utils/skills';
 
 const STORAGE_KEY = 'jarvis_task_flows_v2';
 
@@ -20,7 +20,15 @@ function loadWorkflows(): TaskWorkflow[] {
     if (!raw) return DEFAULT_WORKFLOWS;
     const parsed = JSON.parse(raw) as TaskWorkflow[];
     if (Array.isArray(parsed) && parsed.length > 0) {
-      return parsed;
+      return parsed.map((wf) => ({
+        ...wf,
+        steps: Array.isArray(wf.steps)
+          ? wf.steps.map((s) => ({
+              ...s,
+              url: sanitizeSafeUrl(s.url, true) ?? undefined,
+            }))
+          : [],
+      }));
     }
   } catch {
     // Fallback to default workflows
@@ -76,7 +84,7 @@ export function useTaskWorkflows() {
         id: makeId('step'),
         label: s.label,
         kind: s.kind,
-        url: s.url,
+        url: sanitizeSafeUrl(s.url, true) ?? undefined,
         payload: s.payload,
         status: 'pending',
       }));

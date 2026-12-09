@@ -38,10 +38,10 @@ export interface TaskWorkflow {
 export const DEFAULT_TITLE = 'sir';
 
 export const LANGUAGES: LanguageOption[] = [
-  { code: 'en-US', label: 'English (US)', shortLabel: 'EN-US' },
-  { code: 'en-IN', label: 'English (India)', shortLabel: 'EN-IN' },
-  { code: 'hi-IN', label: 'हिन्दी (Hindi)', shortLabel: 'HI-IN' },
-  { code: 'te-IN', label: 'తెలుగు (Telugu)', shortLabel: 'TE-IN' },
+  { code: 'en-US', label: 'EN-US', shortLabel: 'EN-US' },
+  { code: 'en-IN', label: 'EN-IN', shortLabel: 'EN-IN' },
+  { code: 'hi-IN', label: 'हिन्दी', shortLabel: 'HI' },
+  { code: 'te-IN', label: 'తెలుగు', shortLabel: 'TE' },
 ];
 
 export const STATE_META: Record<
@@ -51,36 +51,31 @@ export const STATE_META: Record<
     accentHex: string;
     textClass: string;
     borderClass: string;
-    ringClass: string;
   }
 > = {
   sleeping: {
-    label: 'Sleeping',
-    accentHex: '#4f7ea3',
-    textClass: 'text-slate-400',
-    borderClass: 'border-slate-700/90',
-    ringClass: 'ring-slate-600/30',
+    label: 'Standby',
+    accentHex: '#9ca3af',
+    textClass: 'text-zinc-400',
+    borderClass: 'border-white/15',
   },
   listening: {
     label: 'Listening',
-    accentHex: '#06b6d4',
-    textClass: 'text-cyan-400',
-    borderClass: 'border-cyan-500/60',
-    ringClass: 'ring-cyan-400/30',
+    accentHex: '#ff2a42',
+    textClass: 'text-[#ff2a42]',
+    borderClass: 'border-[#ff2a42]/60',
   },
   thinking: {
-    label: 'Thinking',
+    label: 'Processing',
     accentHex: '#f59e0b',
     textClass: 'text-amber-400',
-    borderClass: 'border-amber-500/60',
-    ringClass: 'ring-amber-400/30',
+    borderClass: 'border-amber-400/60',
   },
   speaking: {
     label: 'Speaking',
-    accentHex: '#34d399',
-    textClass: 'text-emerald-400',
-    borderClass: 'border-emerald-500/60',
-    ringClass: 'ring-emerald-400/30',
+    accentHex: '#ffffff',
+    textClass: 'text-white',
+    borderClass: 'border-white/50',
   },
 };
 

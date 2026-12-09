@@ -9,189 +9,147 @@
 @layer base {
   body {
     font-family: var(--font-sans);
-    background-color: #050911;
-    color: #e2e8f0;
+    background-color: #040406;
+    color: #e5e7eb;
   }
 }
 
-/* Precision calibration bay subtle dot-matrix canvas */
-.jarvis-bay-grid {
-  background-image: radial-gradient(rgba(148, 163, 184, 0.14) 1px, transparent 1px);
-  background-size: 22px 22px;
+/* Pitch-black tactical micro-dot matrix backdrop */
+.hud-dot-grid {
+  background-color: #040406;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.085) 1px, transparent 1px);
+  background-size: 16px 16px;
 }
 
-/* JARVIS Robotic Animations (compositor-only: transform & opacity) */
-@keyframes jarvis-float {
+/* Subtle crimson atmospheric bleed behind the central globe */
+.hud-crimson-glow {
+  background: radial-gradient(
+    circle at 38% 50%,
+    rgba(239, 35, 60, 0.22) 0%,
+    rgba(160, 18, 36, 0.08) 36%,
+    rgba(4, 4, 6, 0) 68%
+  );
+}
+
+/* Compositor-only HUD animations (transform & opacity) */
+@keyframes hud-spin-cw {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes hud-spin-ccw {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes hud-globe-drift {
   0%, 100% {
-    transform: translateY(0px);
-  }
-  50% {
-    transform: translateY(-6px);
-  }
-}
-
-@keyframes jarvis-blink {
-  0%, 93%, 100% {
-    transform: scaleY(1);
-  }
-  96.5% {
-    transform: scaleY(0.1);
-  }
-}
-
-@keyframes jarvis-look {
-  0%, 100% {
-    transform: translateX(-5px);
+    transform: translateX(-6px);
   }
   50% {
     transform: translateX(6px);
   }
 }
 
-@keyframes jarvis-talk {
-  from {
-    transform: scaleY(0.2);
-  }
-  to {
-    transform: scaleY(1);
-  }
-}
-
-@keyframes jarvis-halo {
+@keyframes hud-pulse-soft {
   0%, 100% {
+    opacity: 0.45;
     transform: scale(0.985);
-    opacity: 0.35;
   }
   50% {
-    transform: scale(1.03);
-    opacity: 0.72;
+    opacity: 0.95;
+    transform: scale(1.02);
   }
 }
 
-@keyframes jarvis-orbit-cw {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@keyframes jarvis-orbit-ccw {
-  from {
-    transform: rotate(360deg);
-  }
-  to {
-    transform: rotate(0deg);
-  }
-}
-
-@keyframes jarvis-wave-listen {
+@keyframes hud-eq-listen {
   0%, 100% {
     transform: scaleY(0.28);
   }
   50% {
-    transform: scaleY(0.68);
+    transform: scaleY(0.75);
   }
 }
 
-@keyframes jarvis-wave-speak {
+@keyframes hud-eq-speak {
   0%, 100% {
     transform: scaleY(0.22);
   }
   50% {
-    transform: scaleY(0.96);
+    transform: scaleY(1);
   }
 }
 
-.jarvis-bot-float {
-  animation: jarvis-float 4.4s ease-in-out infinite;
-}
-
-.jarvis-orbit-slow {
+.hud-orbit-slow {
   transform-box: fill-box;
   transform-origin: center;
-  animation: jarvis-orbit-cw 26s linear infinite;
+  animation: hud-spin-cw 34s linear infinite;
 }
 
-.jarvis-orbit-reverse {
+.hud-orbit-fast {
   transform-box: fill-box;
   transform-origin: center;
-  animation: jarvis-orbit-ccw 18s linear infinite;
+  animation: hud-spin-cw 11s linear infinite;
 }
 
-.jarvis-eye {
+.hud-orbit-reverse {
   transform-box: fill-box;
   transform-origin: center;
-  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1), fill 260ms ease;
+  animation: hud-spin-ccw 22s linear infinite;
 }
 
-.jarvis-eye-awake {
-  animation: jarvis-blink 5.2s infinite;
+.hud-globe-pan {
+  animation: hud-globe-drift 14s ease-in-out infinite;
 }
 
-.jarvis-eye-sleeping {
-  transform: scaleY(0.11);
-}
-
-.jarvis-eye-thinking {
-  animation: jarvis-look 1.15s ease-in-out infinite;
-}
-
-.jarvis-bar {
+.hud-pulse {
   transform-box: fill-box;
   transform-origin: center;
-  transform: scaleY(0.24);
-  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), fill 260ms ease;
+  animation: hud-pulse-soft 2.4s ease-in-out infinite;
 }
 
-.jarvis-bar-listening {
-  transform: scaleY(0.5);
+.hud-eq-bar {
+  transform-origin: bottom;
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.jarvis-bar-thinking {
-  animation: jarvis-talk 0.62s ease-in-out infinite alternate;
+.hud-eq-listening {
+  animation: hud-eq-listen 1.15s ease-in-out infinite;
 }
 
-.jarvis-bar-speaking {
-  animation: jarvis-talk 0.3s ease-in-out infinite alternate;
+.hud-eq-thinking {
+  animation: hud-eq-listen 0.6s ease-in-out infinite;
 }
 
-.jarvis-halo-active {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: jarvis-halo 2.4s ease-in-out infinite;
-}
-
-.jarvis-wave-bar {
-  transform-origin: center;
-  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), background-color 220ms ease;
-}
-
-.jarvis-wave-listening {
-  animation: jarvis-wave-listen 1.2s ease-in-out infinite;
-}
-
-.jarvis-wave-thinking {
-  animation: jarvis-wave-listen 0.72s ease-in-out infinite;
-}
-
-.jarvis-wave-speaking {
-  animation: jarvis-wave-speak 0.38s ease-in-out infinite;
+.hud-eq-speaking {
+  animation: hud-eq-speak 0.32s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .jarvis-bot-float,
-  .jarvis-orbit-slow,
-  .jarvis-orbit-reverse,
-  .jarvis-eye-awake,
-  .jarvis-eye-thinking,
-  .jarvis-bar-thinking,
-  .jarvis-bar-speaking,
-  .jarvis-halo-active,
-  .jarvis-wave-listening,
-  .jarvis-wave-thinking,
-  .jarvis-wave-speaking {
+  .hud-orbit-slow,
+  .hud-orbit-fast,
+  .hud-orbit-reverse,
+  .hud-globe-pan,
+  .hud-pulse,
+  .hud-eq-listening,
+  .hud-eq-thinking,
+  .hud-eq-speaking {
     animation: none !important;
   }
 }
+
+/* Hand-gesture air-cursor active target highlight */
+[data-gesture-hover="true"] {
+  outline: 2px solid #ff2a42 !important;
+  outline-offset: 2px;
+  box-shadow: 0 0 18px rgba(255, 42, 66, 0.45) !important;
+}
+
